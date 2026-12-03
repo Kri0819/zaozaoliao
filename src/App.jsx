@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { Search, MapPin, Phone, Heart, X, SlidersHorizontal, Navigation, Compass, Map as MapIcon, CalendarDays, User, Plus, ChevronLeft, ChevronRight, ClipboardList, BarChart3, Bell, Settings } from "lucide-react";
+import GoogleMapView, { validCoord } from "./GoogleMapView.jsx";
 
 /* ============ 資料（全部為測試用 mock data，非真實院所） ============ */
 // qualifiedSelfPayServices 目前為測試資料；未來以正式「合格自費名冊 PDF」更新。空陣列 = 尚未確認。
@@ -28,7 +29,7 @@ const clinics = [
   c(6,"【測試】範例海灣療育所","高雄市","鼓山區","示範街9號","07-0000-0006",22.656,120.277,["物理治療","心理治療"],["到宅療育"],["合格自費","純自費"],"前端測試用資料。",["物理治療"]),
   c(7,"【測試】範例兒童發展中心","高雄市","苓雅區","測試街36號","07-0000-0007",22.621,120.322,["職能治療","語言治療","心理治療"],["音樂治療","ABA"],["純自費"],"前端測試用資料。"),
   c(8,"【測試】範例大學附設醫院","高雄市","鳳山區","範例大道300號","07-0000-0008",22.627,120.358,["物理治療","職能治療","語言治療","心理治療"],[],["健保給付","合格自費"],"前端測試用資料。",["職能治療","語言治療"]),
-  c(9,"【測試】範例到宅療育服務","高雄市","鳳山區","示範路12號","07-0000-0009",22.633,120.347,["物理治療","職能治療"],["到宅療育"],["尚未確認"],"前端測試用資料。給付狀態尚未確認。"),
+  c(9,"【測試】範例到宅療育服務","高雄市","鳳山區","示範路12號","07-0000-0009",null,null,["物理治療","職能治療"],["到宅療育"],["尚未確認"],"前端測試用資料。給付狀態尚未確認；位置尚未確認（測試缺少座標的情況）。"),
   c(10,"【測試】範例復健診所","高雄市","楠梓區","測試路66號","07-0000-0010",22.728,120.327,["物理治療"],[],["健保給付"],"前端測試用資料。"),
   c(11,"【測試】範例語言治療所","高雄市","楠梓區","範例街71號","07-0000-0011",22.735,120.317,["語言治療","心理治療"],["其他療育"],["合格自費"],"前端測試用資料。",["語言治療"]),
   c(12,"【測試】範例台南兒童復健診所","台南市","東區","測試路20號","06-000-0012",22.98,120.225,["物理治療","職能治療","語言治療"],[],["健保給付","合格自費"],"前端測試用資料。",["語言治療"]),
@@ -70,51 +71,18 @@ function ClinicCard({ x, active, fav, onSelect, onFav }) {
       </div>
       <div className="addr">{x.address}</div>
       <div className="svc">{[...x.services, ...x.otherServices].map((t) => <span key={t} className="sv"><i style={{ background: colorOf(t) }} />{t.replace("治療", "")}</span>)}</div>
-      <div className="tags">{x.paymentTypes.map((p) => <PayTag key={p} p={p} />)}</div>
+      <div className="tags">{x.paymentTypes.map((p) => <PayTag key={p} p={p} />)}{!validCoord(x) && <span className="tag mock">位置尚未確認</span>}</div>
     </div>
   );
 }
 
-function MapView({ items, selectedId, onSelect, onOpen }) {
-  const b = useMemo(() => {
-    if (!items.length) return { minLa: 22.55, maxLa: 22.75, minLo: 120.22, maxLo: 120.4 };
-    const la = items.map((i) => i.latitude), lo = items.map((i) => i.longitude);
-    let minLa = Math.min(...la), maxLa = Math.max(...la), minLo = Math.min(...lo), maxLo = Math.max(...lo);
-    const sLa = Math.max(maxLa - minLa, 0.03), sLo = Math.max(maxLo - minLo, 0.03);
-    const cLa = (maxLa + minLa) / 2, cLo = (maxLo + minLo) / 2;
-    return { minLa: cLa - sLa * 0.65, maxLa: cLa + sLa * 0.65, minLo: cLo - sLo * 0.65, maxLo: cLo + sLo * 0.65 };
-  }, [items]);
-  const pos = (x) => ({ left: `${((x.longitude - b.minLo) / (b.maxLo - b.minLo)) * 100}%`, top: `${(1 - (x.latitude - b.minLa) / (b.maxLa - b.minLa)) * 100}%` });
-  const sel = items.find((i) => i.id === selectedId);
-  return (
-    <div className="map" onClick={() => onSelect(null)}>
-      <svg className="map-bg" viewBox="0 0 400 300" preserveAspectRatio="none" aria-hidden="true">
-        <rect width="400" height="300" fill="#FFF6E8" />
-        <path d="M0 230 C80 200 120 260 220 240 S360 190 400 210 L400 300 L0 300Z" fill="#CDE9F6" />
-        <rect x="270" y="30" width="80" height="55" rx="14" fill="#D3EDC6" />
-        <rect x="30" y="60" width="60" height="40" rx="12" fill="#D3EDC6" />
-        <g stroke="#fff" strokeWidth="9" fill="none" strokeLinecap="round">
-          <path d="M-10 120 C100 110 200 150 410 100" /><path d="M150 -10 C170 100 130 200 160 310" /><path d="M300 -10 C280 90 330 190 290 310" />
-        </g>
-        <g stroke="#fff" strokeWidth="4" fill="none"><path d="M0 40 L400 70" /><path d="M0 180 L400 160" /><path d="M60 0 L40 300" /><path d="M230 0 L250 300" /></g>
-      </svg>
-      <div className="map-note">示意地圖（非真實底圖）</div>
-      {items.map((x) => (
-        <button key={x.id} className={`pin ${x.id === selectedId ? "sel" : ""}`} style={pos(x)} aria-label={x.name}
-          onClick={(e) => { e.stopPropagation(); onSelect(x.id); }}>
-          <MapPin size={x.id === selectedId ? 34 : 26} fill="currentColor" color="#fff" strokeWidth={1.5} />
-        </button>
-      ))}
-      {!items.length && <div className="map-empty">沒有符合的院所可顯示</div>}
-      {sel && (
-        <div className="popup" onClick={(e) => e.stopPropagation()}>
-          <div className="card-name">{sel.name}</div>
-          <div className="card-sub">{sel.city}{sel.district}｜{sel.services.map((s) => s.replace("治療", "")).join("、")}</div>
-          <button className="btn small" onClick={() => onOpen(sel.id)}>查看詳情</button>
-        </div>
-      )}
-    </div>
-  );
+function ClinicSummary({ x }) {
+  return (<>
+    <div className="card-name">{x.name}</div>
+    <div className="card-sub">{x.city}{x.district}｜{x.address}</div>
+    <div className="svc">{[...x.services, ...x.otherServices].map((t) => <span key={t} className="sv"><i style={{ background: colorOf(t) }} />{t.replace("治療", "")}</span>)}</div>
+    <div className="tags">{x.paymentTypes.map((p) => <PayTag key={p} p={p} />)}{!validCoord(x) && <span className="tag mock">位置尚未確認</span>}</div>
+  </>);
 }
 
 function ClinicDetail({ x, fav, onFav, onClose }) {
@@ -131,7 +99,7 @@ function ClinicDetail({ x, fav, onFav, onClose }) {
         <div className="sheet-body"><div className="banner">此為測試資料，未經驗證，請勿作為就醫依據。</div>
         <dl>
           <dt>行政區</dt><dd>{x.city}{x.district}</dd>
-          <dt>地址</dt><dd>{x.address}</dd>
+          <dt>地址</dt><dd>{x.address}{!validCoord(x) && <div className="note">位置尚未確認，地圖上未標示</div>}</dd>
           <dt>電話</dt><dd>{x.phone}</dd>
           <dt>主要治療</dt>
           <dd className="tags">{MAIN_SERVICES.map((s) => { const on = x.services.includes(s); return <span key={s} className={`tag ${on ? "have" : "none"}`}>{on ? "✓" : "—"} {s}</span>; })}</dd>
@@ -149,7 +117,7 @@ function ClinicDetail({ x, fav, onFav, onClose }) {
           <dt>說明</dt><dd>{x.description}</dd>
         </dl>
         <div className="actions">
-          <a className="btn" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${x.latitude},${x.longitude}`}><Navigation size={16} /> 開啟地圖</a>
+          <a className="btn" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${validCoord(x) ? `${x.latitude},${x.longitude}` : encodeURIComponent(x.address)}`}><Navigation size={16} /> 開啟地圖</a>
           <a className="btn" href={`tel:${x.phone.replace(/-/g, "")}`}><Phone size={16} /> 撥打電話</a>
           <button className={`btn ${fav ? "fav-on" : ""}`} onClick={() => onFav(x.id)}><Heart size={16} fill={fav ? "currentColor" : "none"} /> {fav ? "已加入最愛" : "加入最愛"}</button>
         </div></div>
@@ -179,6 +147,7 @@ function MapPage({ favs, toggleFav }) {
   const openClinic = (id) => { setSelectedId(id); setDetailId(id); }; // 卡片：選取 + 開啟詳情
   const toggle = (arr, set, v) => set(arr.includes(v) ? arr.filter((i) => i !== v) : [...arr, v]);
   const results = useMemo(() => filterClinics(clinics, { q, city, district, services, payments }), [q, city, district, services, payments]);
+  useEffect(() => { if (selectedId != null && !results.some((r) => r.id === selectedId)) setSelectedId(null); }, [results, selectedId]); // 被篩掉的機構取消選取
   const favList = clinics.filter((x) => favs.includes(x.id));
   const detail = clinics.find((x) => x.id === detailId);
   const activeCount = services.length + payments.length + (district ? 1 : 0);
@@ -200,7 +169,7 @@ function MapPage({ favs, toggleFav }) {
           <div className="searchbox"><Search size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜尋院所、行政區或治療項目" />{q && <button className="icon" aria-label="清除" onClick={() => setQ("")}><X size={18} /></button>}</div>
           <button className="iconbtn filled" aria-label="篩選" onClick={() => setShowFilters(true)}><SlidersHorizontal size={20} />{activeCount > 0 && <em className="badge">{activeCount}</em>}</button>
         </div>
-        <div className="mapwrap"><MapView items={results} selectedId={selectedId} onSelect={setSelectedId} onOpen={setDetailId} /></div>
+        <div className="mapwrap"><GoogleMapView items={results} selectedId={selectedId} onSelect={setSelectedId} onOpen={setDetailId} renderSummary={(x) => <ClinicSummary x={x} />} /></div>
         <div className="count">{loading ? "搜尋中…" : `找到 ${results.length} 間符合條件的院所`}</div>
         <div className="results">{loading ? [1, 2, 3].map((i) => <div key={i} className="card skeleton" />)
           : results.length ? list(results)
@@ -253,11 +222,12 @@ font-family:"Chiron GoRound TC","jf-openhuninn-2.1","Noto Sans TC","PingFang TC"
 .searchrow{display:flex;gap:8px}.searchbox{flex:1;display:flex;align-items:center;gap:8px;background:var(--surface);border-radius:18px;padding:0 14px;height:48px;color:var(--mute)}
 .searchbox input{flex:1;border:0;outline:0;background:none;font-size:16px;height:auto;padding:0;color:var(--ink)}
 .icon{border:0;background:none;cursor:pointer;display:flex;padding:8px;color:var(--mute)}
-.mapwrap{height:300px;margin:0 -20px}.map{position:relative;width:100%;height:100%;overflow:hidden;background:#FFF6E8}
+.mapwrap{height:clamp(280px,42vh,420px);margin:0 -20px}.map{position:relative;width:100%;height:100%;overflow:hidden;background:#FFF6E8}
 .map-bg{position:absolute;inset:0;width:100%;height:100%}.map-note{position:absolute;left:12px;bottom:8px;font-size:10px;color:#6f6c66;background:rgba(255,255,255,.8);padding:1px 8px;border-radius:999px}
 .map-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px}
 .pin{position:absolute;transform:translate(-50%,-100%);border:0;background:none;padding:0;color:var(--pri);cursor:pointer;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}.pin.sel{color:var(--heart);z-index:5}
-.popup{position:absolute;left:16px;right:16px;bottom:28px;background:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 4px 18px rgba(0,0,0,.14);z-index:6;display:grid;gap:4px}
+.gmap{position:absolute;inset:0}.map-msg{position:absolute;inset:0;z-index:7;display:grid;align-content:center;justify-items:center;gap:10px;text-align:center;padding:24px;background:rgba(255,250,243,.96)}.map-msg p{margin:0;font-size:13px;color:var(--mute)}.map-hint{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:6;background:#fff;border-radius:999px;padding:4px 14px;font-size:13px;color:var(--mute);box-shadow:0 2px 8px rgba(0,0,0,.12);white-space:nowrap}
+.popup{z-index:8;position:absolute;left:16px;right:16px;bottom:28px;background:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 4px 18px rgba(0,0,0,.14);z-index:6;display:grid;gap:4px}
 .count{font-size:13px;color:var(--mute);margin-bottom:-12px}
 .results{display:grid}
 .card{background:none;border:0;border-radius:0;padding:0;display:grid;gap:6px}
@@ -290,7 +260,7 @@ font-family:"Chiron GoRound TC","jf-openhuninn-2.1","Noto Sans TC","PingFang TC"
 .sess2{display:grid;gap:4px;padding:0 2px}.xbtn{border:0;background:none;color:var(--mute);width:36px;height:44px;display:grid;place-items:center;cursor:pointer}
 .screen.cal{gap:12px}.calbar{gap:12px}.monthrow{display:flex;justify-content:space-between;align-items:center}
 .todaybtn{border:0;background:var(--surface);border-radius:999px;min-height:36px;padding:0 16px;font-size:14px;color:var(--ink);cursor:pointer}
-.seg.full{display:grid;grid-template-columns:repeat(3,1fr);width:100%;height:42px;align-self:start}.seg.full button{min-height:0;height:100%;padding:0}
+.seg.wide{display:grid;grid-template-columns:repeat(3,1fr);width:100%;height:42px;align-self:start}.seg.wide button{min-height:0;height:100%;padding:0}
 .addrow{border:1.5px dashed #CFCAC2;background:none;border-radius:16px;min-height:52px;color:var(--pri);font-weight:600;font-size:16px;cursor:pointer}
 .donerow{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:6px 0}.ro{background:#FFF4E8!important;color:var(--mute)!important}
 .field{display:grid;gap:8px}.lbl{font-size:13px;color:var(--mute);font-weight:500}
@@ -313,6 +283,9 @@ dl{margin:0;display:grid;gap:2px}dt{font-size:12px;color:var(--mute);margin-top:
 .cell{height:52px;border:0;background:none;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;font-size:16px}
 .cell span{width:30px;height:30px;display:grid;place-items:center;border-radius:50%}.cell.dim{opacity:.3}.cell.sel{background:#FFE9DB}.cell.today span{background:var(--pri);color:#fff;font-weight:600}
 .dots{display:flex;gap:3px;height:5px}.dots b{width:5px;height:5px;border-radius:50%;background:var(--pri)}.dots b.done{background:#7DB591}.dots b.missed,.dots b.cancelled{background:#CFCAC2}
+.wkrow{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);align-items:flex-start}.wkdate{width:44px;text-align:center;flex:none;display:grid;justify-items:center}.wkdate small{font-size:12px;color:var(--mute)}.wkdate b{font-size:20px;line-height:1.2;font-weight:600}
+.wkrow.today .wkdate b{background:var(--pri);color:#fff;border-radius:50%;width:34px;height:34px;display:grid;place-items:center}.wkbody{flex:1;display:grid;padding-top:6px}.wkbody .course{border-bottom:0;padding:0 0 8px}
+.emptybox{display:grid;justify-items:center;gap:6px;padding:28px 16px;background:var(--surface);border-radius:20px;color:var(--mute);font-size:14px}.emptybox span{font-size:34px;line-height:1}
 .daysec{display:grid;gap:0}.daysec h3,.gtitle{margin:0;font-size:13px;color:var(--mute);font-weight:500}.daysec h3{padding-bottom:6px}.gtitle{margin:12px 0 -12px}
 .course{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}.course.cancelled,.course.missed{opacity:.6}
 .ctime{font-weight:600;font-size:16px;min-width:48px;line-height:1.3}.ctime small{display:block;font-size:12px;font-weight:400;color:var(--mute)}
@@ -325,7 +298,7 @@ dl{margin:0;display:grid;gap:2px}dt{font-size:12px;color:var(--mute);margin-top:
 `;
 
 /* ============ 第二階段：個人化早療管理（日曆／我的） ============ */
-export const APP_NAME = "早早療", APP_VERSION = "0.6.0", VERSION_NAME = "活潑配色與圓體字";
+export const APP_NAME = "早早療", APP_VERSION = "0.7.1", VERSION_NAME = "日曆版面修正";
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -390,13 +363,22 @@ function CalendarPage({ therapies, setStatus, del, onAdd, weekStart, selDate, se
   const weekDays = (() => { const d = parse(cur); d.setDate(d.getDate() - ((d.getDay() - weekStart + 7) % 7)); return Array.from({ length: 7 }, (_, i) => { const e = new Date(d); e.setDate(d.getDate() + i); return fmt(e); }); })();
   const cells = (() => { const f = new Date(c.getFullYear(), c.getMonth(), 1); f.setDate(1 - ((f.getDay() - weekStart + 7) % 7)); return Array.from({ length: 42 }, (_, i) => { const e = new Date(f); e.setDate(f.getDate() + i); return fmt(e); }); })();
   const title = view === "month" ? `${c.getFullYear()} 年 ${c.getMonth() + 1} 月` : view === "week" ? `${weekDays[0].slice(5)} – ${weekDays[6].slice(5)}` : `${c.getMonth() + 1}/${c.getDate()}（${WD[c.getDay()]}）`;
-  const Day = ({ date }) => { const d = parse(date), items = byDate[date] || []; return (
-    <section className="daysec"><h3>{d.getMonth() + 1}/{d.getDate()}（{WD[d.getDay()]}）</h3>
-      {items.length ? items.map((t) => <CourseItem key={t.id} t={t} onStatus={setStatus} onDelete={del} />) : <p className="hint">這天沒有課程 ☁️</p>}</section>); };
+  const renderDay = (date, compact) => {
+    const d = parse(date), items = byDate[date] || [];
+    const list = items.map((t) => <CourseItem key={t.id} t={t} onStatus={setStatus} onDelete={del} />);
+    if (compact) return (
+      <section key={date} className={`wkrow ${date === today ? "today" : ""}`}>
+        <div className="wkdate"><small>週{WD[d.getDay()]}</small><b>{d.getDate()}</b></div>
+        <div className="wkbody">{items.length ? list : <span className="hint">沒有課程</span>}</div>
+      </section>);
+    return (
+      <section key={date} className="daysec"><h3>{d.getMonth() + 1}/{d.getDate()}（{WD[d.getDay()]}）</h3>
+        {items.length ? list : <div className="emptybox"><span>☁️</span>這天沒有課程</div>}</section>);
+  };
   return (
     <main className="screen cal"><div className="appbar"><h1>我的療育行程</h1></div>
       <div className="calbar">
-        <div className="seg full">{[["month", "月"], ["week", "週"], ["day", "日"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>
+        <div className="seg wide">{[["month", "月"], ["week", "週"], ["day", "日"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}</div>
         <div className="monthrow">
           <div className="nav3"><button className="mini arrow" aria-label="上一頁" onClick={() => shift(-1)}>‹</button><b>{title}</b><button className="mini arrow" aria-label="下一頁" onClick={() => shift(1)}>›</button></div>
           <button className="todaybtn" onClick={() => setSelDate(today)}>今天</button>
@@ -410,10 +392,10 @@ function CalendarPage({ therapies, setStatus, del, onAdd, weekStart, selDate, se
             <div className="dots">{items.slice(0, 3).map((t) => <b key={t.id} style={{ background: t.status === "missed" || t.status === "cancelled" ? "#D9CFC4" : colorOf(t.type) }} />)}</div>
           </button>); })}</div>
         </div>
-        <Day date={cur} />
+        {renderDay(cur)}
       </>)}
-      {view === "week" && weekDays.map((d) => <Day key={d} date={d} />)}
-      {view === "day" && <Day date={cur} />}
+      {view === "week" && weekDays.map((d) => renderDay(d, true))}
+      {view === "day" && renderDay(cur)}
       <button className="fab" aria-label="新增課程" onClick={onAdd}><Plus size={26} /></button>
     </main>
   );
