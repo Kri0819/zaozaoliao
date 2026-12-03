@@ -1,4 +1,4 @@
-# 早早療 v0.7.1
+# 早早療 v0.8.0
 
 React + Vite。機構資料皆為 mock（測試用），不代表真實院所。地圖使用 Google Maps JavaScript API。
 

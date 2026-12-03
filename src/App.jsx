@@ -286,6 +286,7 @@ dl{margin:0;display:grid;gap:2px}dt{font-size:12px;color:var(--mute);margin-top:
 .wkrow{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--line);align-items:flex-start}.wkdate{width:44px;text-align:center;flex:none;display:grid;justify-items:center}.wkdate small{font-size:12px;color:var(--mute)}.wkdate b{font-size:20px;line-height:1.2;font-weight:600}
 .wkrow.today .wkdate b{background:var(--pri);color:#fff;border-radius:50%;width:34px;height:34px;display:grid;place-items:center}.wkbody{flex:1;display:grid;padding-top:6px}.wkbody .course{border-bottom:0;padding:0 0 8px}
 .emptybox{display:grid;justify-items:center;gap:6px;padding:28px 16px;background:var(--surface);border-radius:20px;color:var(--mute);font-size:14px}.emptybox span{font-size:34px;line-height:1}
+.course{cursor:pointer}.stbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stbtns .chip{justify-content:center;min-height:46px;padding:0}.btn.text.danger{color:var(--heart)}.sheet-head h2{display:flex;align-items:center;gap:8px}
 .daysec{display:grid;gap:0}.daysec h3,.gtitle{margin:0;font-size:13px;color:var(--mute);font-weight:500}.daysec h3{padding-bottom:6px}.gtitle{margin:12px 0 -12px}
 .course{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}.course.cancelled,.course.missed{opacity:.6}
 .ctime{font-weight:600;font-size:16px;min-width:48px;line-height:1.3}.ctime small{display:block;font-size:12px;font-weight:400;color:var(--mute)}
@@ -298,7 +299,7 @@ dl{margin:0;display:grid;gap:2px}dt{font-size:12px;color:var(--mute);margin-top:
 `;
 
 /* ============ 第二階段：個人化早療管理（日曆／我的） ============ */
-export const APP_NAME = "早早療", APP_VERSION = "0.7.1", VERSION_NAME = "日曆版面修正";
+export const APP_NAME = "早早療", APP_VERSION = "0.8.0", VERSION_NAME = "課程彈窗與備註";
 const pad = (n) => String(n).padStart(2, "0");
 const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parse = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -332,29 +333,42 @@ function reminderStatus(settings, sub) {
   return { info, status, submitted };
 }
 
-function CourseItem({ t, onStatus, onDelete }) {
-  const x = clinicOf(t.clinicId), [open, setOpen] = useState(false);
+function CourseItem({ t, onOpen }) {
+  const x = clinicOf(t.clinicId);
   return (
-    <div className={`course ${t.status}`}>
+    <div className={`course ${t.status}`} role="button" tabIndex={0} onClick={() => onOpen(t.id)} onKeyDown={(e) => e.key === "Enter" && onOpen(t.id)}>
       <div className="ctime">{t.start}<small>{t.end}</small></div>
       <div className="cbody">
-        <div className="crow" role="button" tabIndex={0} onClick={() => setOpen(!open)} onKeyDown={(e) => e.key === "Enter" && setOpen(!open)}>
-          <div className="ctitle"><i className="tdot" style={{ background: colorOf(t.type) }} />{t.type}{t.status !== "scheduled" && <span className={`tag ${t.status === "done" ? "pay-nhi" : "mock"}`}>{STATUS[t.status]}</span>}</div>
-          <div>{x.name}</div><div className="addr">{x.address}</div>
-          {t.note && <div className="addr">備註：{t.note}</div>}
-        </div>
-        {open && <div className="cact">
-          {Object.keys(STATUS).map((k) => <button key={k} className={`mini ${t.status === k ? "on" : ""}`} onClick={() => onStatus(t.id, t.status === k ? "scheduled" : k)}>{STATUS[k]}</button>)}
-          <a className="mini" target="_blank" rel="noreferrer" href={gcalUrl(t)}>加入 Google 日曆</a>
-          <button className="mini danger" onClick={() => onDelete(t.id)}>刪除</button>
-        </div>}
+        <div className="ctitle"><i className="tdot" style={{ background: colorOf(t.type) }} />{t.type}{t.status !== "scheduled" && <span className={`tag ${t.status === "done" ? "pay-nhi" : "mock"}`}>{STATUS[t.status]}</span>}</div>
+        <div>{x.name}</div>
+        {t.note && <div className="addr">📝 {t.note}</div>}
       </div>
-      <button className="mini" onClick={() => setOpen(!open)}>{open ? "收合" : "管理"}</button>
+      <ChevronRight size={18} color="#C9B8A8" />
     </div>
   );
 }
 
-function CalendarPage({ therapies, setStatus, del, onAdd, weekStart, selDate, setSelDate }) {
+// 點課程列開啟：狀態、備註、加入 Google 日曆、刪除
+function CourseSheet({ t, onStatus, onDelete, onNote, onClose }) {
+  const x = clinicOf(t.clinicId), d = parse(t.date);
+  return (
+    <div className="overlay" onClick={onClose}>
+      <aside className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head"><h2><i className="tdot" style={{ background: colorOf(t.type) }} /> {t.type}</h2><button className="icon" aria-label="關閉" onClick={onClose}><X size={22} /></button></div>
+        <div className="sheet-body">
+          <div><b>{x.name}</b><div className="addr">{x.address}</div><div className="addr">{d.getMonth() + 1}/{d.getDate()}（週{WD[d.getDay()]}）{t.start}–{t.end}</div></div>
+          <div className="field"><span className="lbl">狀態</span>
+            <div className="stbtns">{Object.keys(STATUS).map((k) => <button key={k} className={`chip ${t.status === k ? "on" : ""}`} onClick={() => onStatus(t.id, t.status === k ? "scheduled" : k)}>{STATUS[k]}</button>)}</div></div>
+          <div className="field"><span className="lbl">備註</span><input value={t.note || ""} onChange={(e) => onNote(t.id, e.target.value)} placeholder="想記下什麼都可以" /></div>
+          <a className="btn" target="_blank" rel="noreferrer" href={gcalUrl(t)}><CalendarDays size={16} /> 加入 Google 日曆</a>
+        </div>
+        <div className="sheet-foot"><button className="btn text danger" onClick={() => { if (window.confirm("確定刪除這堂課？")) { onDelete(t.id); onClose(); } }}>刪除課程</button><button className="btn fav-on" onClick={onClose}>完成</button></div>
+      </aside>
+    </div>
+  );
+}
+
+function CalendarPage({ therapies, onOpen, onAdd, weekStart, selDate, setSelDate }) {
   const today = fmt(new Date());
   const [view, setView] = useState("month");
   const cur = selDate, c = parse(cur);
@@ -365,7 +379,7 @@ function CalendarPage({ therapies, setStatus, del, onAdd, weekStart, selDate, se
   const title = view === "month" ? `${c.getFullYear()} 年 ${c.getMonth() + 1} 月` : view === "week" ? `${weekDays[0].slice(5)} – ${weekDays[6].slice(5)}` : `${c.getMonth() + 1}/${c.getDate()}（${WD[c.getDay()]}）`;
   const renderDay = (date, compact) => {
     const d = parse(date), items = byDate[date] || [];
-    const list = items.map((t) => <CourseItem key={t.id} t={t} onStatus={setStatus} onDelete={del} />);
+    const list = items.map((t) => <CourseItem key={t.id} t={t} onOpen={onOpen} />);
     if (compact) return (
       <section key={date} className={`wkrow ${date === today ? "today" : ""}`}>
         <div className="wkdate"><small>週{WD[d.getDay()]}</small><b>{d.getDate()}</b></div>
@@ -494,7 +508,7 @@ function SubPage({ title, onBack, children }) {
   return <main className="screen"><div className="appbar"><button className="iconbtn" aria-label="返回" onClick={onBack}><ChevronLeft size={22} /></button><h1>{title}</h1></div>{children}</main>;
 }
 
-function MePage({ settings, setSettings, records, sub, setSub, therapies, setStatus, del }) {
+function MePage({ settings, setSettings, records, sub, setSub, therapies, onOpen }) {
   const [pg, setPg] = useState(null);
   const today = fmt(new Date()), { info, status, submitted } = reminderStatus(settings, sub);
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -507,9 +521,9 @@ function MePage({ settings, setSettings, records, sub, setSub, therapies, setSta
   const MonthNav = <div className="nav3 center"><button className="mini arrow" aria-label="上個月" onClick={() => shiftM(-1)}>‹</button><b>{month.replace("-", "年")}月</b><button className="mini arrow" aria-label="下個月" onClick={() => shiftM(1)}>›</button></div>;
   const Stats = <div className="card stats">{SERVICES.map((x) => <div key={x}><span>{x}</span><b>{mr.filter((r) => (x === "其他治療" ? !MAIN_SERVICES.includes(r.type) : r.type === x)).length} 次</b></div>)}<div className="total"><span>本月療育</span><b>{mr.length} 次</b></div></div>;
 
-  if (pg === "courses") return <SubPage title="我的早療課程" onBack={back}>{upcoming.length ? upcoming.map((t) => <div key={t.id} className="stack"><div className="addr">{t.date.replace(/-/g, "/")}</div><CourseItem t={t} onStatus={setStatus} onDelete={del} /></div>) : <div className="empty"><span className="emo">🌱</span><p>目前沒有待上的課程</p><p className="hint">到日曆點「＋」新增課程。</p></div>}</SubPage>;
-  if (pg === "records") return <SubPage title="療育紀錄" onBack={back}>{MonthNav}
-    {hist.length ? hist.map((t) => <div key={t.id} className="course"><div className="ctime">{t.date.slice(5).replace("-", "/")}<br />{t.start}</div><div className="cbody"><b>{t.type}</b><div>{clinicOf(t.clinicId)?.name}</div></div><span className={`tag ${t.status === "done" ? "pay-nhi" : "mock"}`}>{STATUS[t.status]}</span></div>)
+  if (pg === "courses") return <SubPage title="我的早療課程" onBack={back}>{upcoming.length ? upcoming.map((t) => <div key={t.id} className="stack"><div className="addr">{t.date.replace(/-/g, "/")}</div><CourseItem t={t} onOpen={onOpen} /></div>) : <div className="empty"><span className="emo">🌱</span><p>目前沒有待上的課程</p><p className="hint">到日曆點「＋」新增課程。</p></div>}</SubPage>;
+  if (pg === "records") return <SubPage title="療育紀錄" onBack={back}>{MonthNav}<p className="hint">點一下課程，可以寫備註或修改狀態</p>
+    {hist.length ? hist.map((t) => <div key={t.id} className="course" role="button" tabIndex={0} onClick={() => onOpen(t.id)}><div className="ctime">{t.date.slice(5).replace("-", "/")}<br />{t.start}</div><div className="cbody"><b>{t.type}</b><div>{clinicOf(t.clinicId)?.name}</div>{t.note && <div className="addr">📝 {t.note}</div>}</div><span className={`tag ${t.status === "done" ? "pay-nhi" : "mock"}`}>{STATUS[t.status]}</span></div>)
       : <div className="empty"><span className="emo">🌱</span><p>這個月還沒有療育紀錄</p><p className="hint">在日曆標記課程後會出現在這裡。</p></div>}</SubPage>;
   if (pg === "stats") return <SubPage title="療育次數統計" onBack={back}>{MonthNav}{Stats}<p className="hint">只統計已完成的療育次數。</p></SubPage>;
   if (pg === "reminder") return <SubPage title="早療補助申請提醒" onBack={back}>
@@ -550,7 +564,7 @@ export default function App() {
   const [therapyRecords, setRecords] = usePersist("ei-therapyRecords", []);
   const [subsidyReminders, setSub] = usePersist("ei-subsidyReminders", {});
   const [settings, setSettings] = usePersist("ei-settings", { name: "", weekStart: 1, reminderDays: [1, 15, 25] });
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false), [courseId, setCourseId] = useState(null);
   const [selDate, setSelDate] = useState(fmt(new Date()));
   const toggleFav = (id) => setFavs((f) => (f.includes(id) ? f.filter((i) => i !== id) : [...f, id]));
   const setStatus = (id, status) => {
@@ -558,6 +572,7 @@ export default function App() {
     setMyTherapies((a) => a.map((x) => (x.id === id ? { ...x, status } : x)));
     setRecords((r) => { const rest = r.filter((x) => x.therapyId !== id); return status === "done" && t ? [...rest, { id: "r" + id, therapyId: id, clinicId: t.clinicId, type: t.type, date: t.date }] : rest; });
   };
+  const setNote = (id, note) => setMyTherapies((a) => a.map((x) => (x.id === id ? { ...x, note } : x)));
   const del = (id) => { setMyTherapies((a) => a.filter((x) => x.id !== id)); setRecords((r) => r.filter((x) => x.therapyId !== id)); };
   const remind = reminderStatus(settings, subsidyReminders).status === "提醒中";
   return (
@@ -565,8 +580,9 @@ export default function App() {
       <style>{CSS}</style>
       <div className="notice">測試資料・非真實院所資訊</div>
       {page === "map" && <MapPage favs={favs} toggleFav={toggleFav} />}
-      {page === "cal" && <CalendarPage therapies={myTherapies} setStatus={setStatus} del={del} onAdd={() => setAdding(true)} weekStart={settings.weekStart} selDate={selDate} setSelDate={setSelDate} />}
-      {page === "me" && <MePage settings={settings} setSettings={setSettings} records={therapyRecords} sub={subsidyReminders} setSub={setSub} therapies={myTherapies} setStatus={setStatus} del={del} />}
+      {page === "cal" && <CalendarPage therapies={myTherapies} onOpen={setCourseId} onAdd={() => setAdding(true)} weekStart={settings.weekStart} selDate={selDate} setSelDate={setSelDate} />}
+      {page === "me" && <MePage settings={settings} setSettings={setSettings} records={therapyRecords} sub={subsidyReminders} setSub={setSub} therapies={myTherapies} onOpen={setCourseId} />}
+      {courseId && myTherapies.find((x) => x.id === courseId) && <CourseSheet t={myTherapies.find((x) => x.id === courseId)} onStatus={setStatus} onDelete={del} onNote={setNote} onClose={() => setCourseId(null)} />}
       {adding && <AddCourse favs={favs} defaultDate={selDate} onSave={(l) => setMyTherapies((a) => [...a, ...l])} onClose={() => setAdding(false)} />}
       <nav className="bottom">
         {[["map", "地圖", MapIcon], ["cal", "日曆", CalendarDays], ["me", "我的", User]].map(([k, l, I]) => (
